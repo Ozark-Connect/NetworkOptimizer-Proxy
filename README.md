@@ -174,7 +174,7 @@ The tunnel is not the agent's only traffic. It enrolls, sends heartbeats, and po
 
 Let the site in one of three ways:
 
-- **`waf-trusted` in place of `lan-only`** (needs the [WAF](#web-application-firewall-optional)). Network Optimizer keeps the list current as your sites' addresses change; see [Only Your Sites](#only-your-sites-trusted-sources). It reads a site's addresses from its UniFi Console, which a remote site reaches through its agent, so a new site is not on the list until its agent connects. For that first enrollment, add the site's public address under **Settings - Security & Alerts - Trusted Sources - Extra Trusted Addresses** on the site this proxy serves.
+- **`waf-trusted` in place of `lan-only`** (needs the [WAF](#web-application-firewall-optional), connected to Network Optimizer so it can send the list). Network Optimizer keeps the list current as your sites' addresses change; see [Only Your Sites](#only-your-sites-trusted-sources). It reads a site's addresses from its UniFi Console, which a remote site reaches through its agent, so a new site is not on the list until its agent connects. For that first enrollment, add the site's public address under **Settings - Security & Alerts - Trusted Sources - Extra Trusted Addresses** on the site this proxy serves.
 - **The site's public address in `lan-only`**, as a `/32` (IPv4) or `/128` (IPv6) entry in its `sourceRange`. You keep it current by hand: when the site's ISP changes its address, the agent gets 403s again.
 - **Open the agent's paths to every address**, and keep `lan-only` on the rest of the app. Add this router beside `agents` (use your app hostname):
 
