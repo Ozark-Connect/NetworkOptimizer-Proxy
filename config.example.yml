@@ -141,6 +141,9 @@ http:
     #     trustForwardHeader: false
 
     # Example: restrict to LAN only (customize these subnets for your network)
+    # On-Site Agents at other sites enroll through the optimizer router: add each site's
+    # public address here, use waf-trusted instead, or open only the agent's paths
+    # (README: Remote sites and lan-only).
     lan-only:
       ipAllowList:
         sourceRange:

@@ -166,7 +166,34 @@ Traffic flows: browser → Traefik (HTTPS/HTTP1.1) → VPS:3005 (HTTP). Traefik 
 
 If you enable Network Optimizer's [multi-site management](https://github.com/Ozark-Connect/NetworkOptimizer), each remote site runs an on-site agent that dials home over a long-lived gRPC tunnel to this instance. The tunnel uses the **same hostname as the app**, split off by the gRPC service path (`/networkoptimizer.agent.v1.AgentTunnel/`), and connects to the app's HTTP/2 listener on port **8043**. That listener serves TLS with an ephemeral self-signed cert, so the backend is `https://` with verification skipped - this keeps the proxy-to-app hop encrypted even when Traefik runs on a separate box from the app.
 
-This route **ships enabled** because it's a no-op without agents: the app binds the `8043` listener at startup, and nothing hits the gRPC path until an agent enrolls. To actually use it, turn on multi-site management in Network Optimizer. No app restart is needed (Network Optimizer v2.7.2 and later), and the `agents` router reuses your existing app hostname, so no new DNS record and no config edit are needed either.
+This route **ships enabled** because it's a no-op without agents: the app binds the `8043` listener at startup, and nothing hits the gRPC path until an agent enrolls. To actually use it, turn on multi-site management in Network Optimizer. No app restart is needed (Network Optimizer v2.7.2 and later), and the `agents` router reuses your existing app hostname, so no new DNS record is needed either. An agent at another site does need the `optimizer` router to let its address in: see [Remote sites and `lan-only`](#remote-sites-and-lan-only).
+
+### Remote sites and `lan-only`
+
+The tunnel is not the agent's only traffic. It enrolls, sends heartbeats, and posts speed test results through the app's `/api/public/` endpoints on the same hostname, and the `optimizer` router serves those. That router ships with `lan-only`, so an agent at another site gets a 403. Its log shows `Enrollment failed: Forbidden Forbidden`, and `curl -sSf https://<app hostname>/api/health` from that site fails with `error: 403`. The tunnel check still passes, because the `agents` router has no allow list.
+
+Let the site in one of three ways:
+
+- **`waf-trusted` in place of `lan-only`** (needs the [WAF](#web-application-firewall-optional)). Network Optimizer keeps the list current as your sites' addresses change; see [Only Your Sites](#only-your-sites-trusted-sources). It reads a site's addresses from its UniFi Console, which a remote site reaches through its agent, so a new site is not on the list until its agent connects. For that first enrollment, add the site's public address under **Settings - Security & Alerts - Trusted Sources - Extra Trusted Addresses** on the site this proxy serves.
+- **The site's public address in `lan-only`**, as a `/32` (IPv4) or `/128` (IPv6) entry in its `sourceRange`. You keep it current by hand: when the site's ISP changes its address, the agent gets 403s again.
+- **Open the agent's paths to every address**, and keep `lan-only` on the rest of the app. Add this router beside `agents` (use your app hostname):
+
+  ```yaml
+      agent-api:
+        rule: "Host(`optimizer.example.com`) && (PathPrefix(`/api/public/agents/`) || PathPrefix(`/api/public/speedtest/`) || Path(`/api/health`))"
+        priority: 100        # must beat the host-only optimizer router
+        entryPoints:
+          - websecure
+        service: optimizer
+        tls:
+          certResolver: letsencrypt
+        middlewares:
+          - security-headers
+  ```
+
+  Know what this opens. Enrollment needs a valid enrollment token and heartbeats need an agent key, but the speed test endpoints take results from anyone, since browsers post there too: anyone who finds the hostname can add fake speed test results. The tunnel path is already open to every address on the shipped `agents` router; the tunnel itself requires an agent key. With no allow list on these paths, this option also works behind Cloudflare.
+
+**Behind Cloudflare**, `lan-only` sees Cloudflare's edge, not the site, so adding the site's address there does nothing. Traefik's `ipStrategy` can read the client from `X-Forwarded-For`, but requests that reach Traefik directly (LAN clients on local DNS) carry no such header, and the allow list then refuses them. Use `waf-trusted` with `FORWARDED_TRUSTED_IPS` set (see [Behind Cloudflare or Another Proxy](#behind-cloudflare-or-another-proxy-optional)): the WAF reads the visitor behind Cloudflare and still lets LAN sources in. Or move the allow list into Cloudflare (a WAF custom rule on the hostname) and drop `lan-only` from the `optimizer` router. Or open only the agent's paths (the third option above).
 
 ### Existing installs
 
