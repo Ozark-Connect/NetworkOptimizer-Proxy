@@ -175,6 +175,8 @@ http:
         - security-headers
         - compress
         - lan-only
+        # Network Optimizer's Proxmox installer turns on the next line when the WAF is chosen:
+        # keep it as "# - waf", indented 8 spaces, and the only one in this file.
         # - waf
 
     # Speed Test - forced HTTP/1.1 via h1only TLS option
