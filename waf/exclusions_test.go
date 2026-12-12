@@ -80,6 +80,21 @@ const (
 	jellyfinPlaybackBody = `{"DeviceProfile":{"MaxStreamingBitrate":2147483647,"MaxStaticBitrate":100000000,"MusicStreamingTranscodingBitrate":384000,"DirectPlayProfiles":[{"Container":"mkv,mp4","Type":"Video"}]}}`
 )
 
+// The Neptune client's settings sync PUTs, reduced to the fields the live WAF flagged.
+const (
+	neptuneBackupBody    = `{"Payload":{"customHomeConfiguration":{"layout":{"entries":[{"kindRawValue":"builtIn","id":"continueWatching"},{"kindRawValue":"builtIn","id":"nextUp"}]}}}}`
+	neptuneSchemaBody    = `{"categories":[{"sections":[{"id":"backupSync.profilePresets","groups":[{"fields":[{"label":"Skip interval (seconds)","type":"number"}]}]}]}]}`
+	neptuneBackupUri     = "/Neptune/Backup"
+	neptuneSchemaUri     = "/Neptune/SettingsSchema"
+	neptuneSchemaBaseUri = "/jellyfin/Neptune/SettingsSchema"
+)
+
+func jsonPut(uri, body string) *http.Request {
+	r := forwardAuth("PUT", uri, body)
+	r.Header.Set("Content-Type", "application/json")
+	return r
+}
+
 func TestJellyfinApp_PassesTheWebClientOnItsRouter(t *testing.T) {
 	e := engineFor(t, ModeDetect)
 	for name, req := range map[string]func() *http.Request{
@@ -89,6 +104,11 @@ func TestJellyfinApp_PassesTheWebClientOnItsRouter(t *testing.T) {
 		},
 		"web config":          func() *http.Request { return forwardAuth("GET", "/web/config.json", "") },
 		"web config, baseurl": func() *http.Request { return forwardAuth("GET", "/jellyfin/web/config.json", "") },
+		"Neptune backup":      func() *http.Request { return jsonPut(neptuneBackupUri, neptuneBackupBody) },
+		"Neptune schema":      func() *http.Request { return jsonPut(neptuneSchemaUri, neptuneSchemaBody) },
+		"Neptune schema, baseurl": func() *http.Request {
+			return jsonPut(neptuneSchemaBaseUri, neptuneSchemaBody)
+		},
 	} {
 		if v := e.Inspect(req()); v.Event == nil {
 			t.Errorf("%s not flagged without app=jellyfin: the test no longer covers the set", name)
@@ -102,9 +122,14 @@ func TestJellyfinApp_PassesTheWebClientOnItsRouter(t *testing.T) {
 func TestJellyfinApp_KeepsEverythingElse(t *testing.T) {
 	e := engineFor(t, ModeDetect)
 	for name, r := range map[string]*http.Request{
-		"config.json elsewhere": forwardAuth("GET", "/api/config.json", ""),
-		"config.json deeper":    forwardAuth("GET", "/web/a/config.json", ""),
-		"sqli in PlaybackInfo":  jsonPost("/Items/49b25f96/PlaybackInfo?UserId=1%27%20UNION%20SELECT%20password%20FROM%20users--", jellyfinPlaybackBody),
+		"config.json elsewhere":         forwardAuth("GET", "/api/config.json", ""),
+		"config.json deeper":            forwardAuth("GET", "/web/a/config.json", ""),
+		"sqli in PlaybackInfo":          jsonPost("/Items/49b25f96/PlaybackInfo?UserId=1%27%20UNION%20SELECT%20password%20FROM%20users--", jellyfinPlaybackBody),
+		"Neptune backup, POST":          jsonPost(neptuneBackupUri, neptuneBackupBody),
+		"Neptune backup body elsewhere": jsonPut("/Items/49b25f96", neptuneBackupBody),
+		"Neptune schema body on backup": jsonPut(neptuneBackupUri, neptuneSchemaBody),
+		"sqli in Neptune schema":        jsonPut(neptuneSchemaUri, `{"categories":[{"sections":[{"id":"x' UNION SELECT password FROM users--"}]}]}`),
+		"rce in Neptune backup":         jsonPut(neptuneBackupUri, `{"Payload":{"x":"; cat /etc/passwd"}}`),
 	} {
 		if v := e.Inspect(jellyfinRoute(r)); v.Event == nil {
 			t.Errorf("%s not flagged on the Jellyfin router", name)
