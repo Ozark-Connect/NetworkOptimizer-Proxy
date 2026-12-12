@@ -120,7 +120,7 @@ http:
     #     maxResponseBodySize: 65536
     #     trustForwardHeader: false
 
-    # The same WAF for a Jellyfin router: its INT_MAX bitrate and /web/config.json pass.
+    # The same WAF for a Jellyfin router: its INT_MAX bitrate, /web/config.json, and Neptune settings sync pass.
     # Use it in place of "- waf", on the Jellyfin router only.
     # waf-jellyfin:
     #   forwardAuth:
